@@ -26,6 +26,6 @@
             </div>
         </div>
     </div>
-    <button class="btn btn-primary mt-1 btn-get-data">Filter</button>
+    <button class="btn btn-primary mt-2 btn-get-data">Filter</button>
     <span id="loading-filter" style="display: none;">Loading...</span>
 </div>

@@ -11,6 +11,10 @@
                 <div class="card-header">Master Item</div>
 
                 <div class="card-body">
+                    @if($data->foto)
+                    <img src="{{ asset('storage/'.$data->foto) }}" width="150" class="mb-3">
+                    @endif
+
                     <table>
                         <tr>
                             <th>Nama</th>
@@ -41,6 +45,13 @@
                             <th>Jenis</th>
                             <td>:</td>
                             <td>{{$data->jenis}}</td>
+                        </tr>
+                        <tr>
+                            <th>Kategori</th>
+                            <td>:</td>
+                            <td>
+                                {{ $data->kategori->pluck('nama')->join(', ')}}
+                            </td>
                         </tr>
                     </table>
                     <a class="btn btn-info" href="{{url('master-items/form/edit')}}/{{$data->id}}">Edit</a>

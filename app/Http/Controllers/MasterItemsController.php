@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\MasterItem;
 use Illuminate\Http\Request;
+use App\Models\KategoriItem;
+use Illuminate\Support\Facades\Storage;
 
 class MasterItemsController extends Controller
 {
@@ -23,12 +25,13 @@ class MasterItemsController extends Controller
 
         if (!empty($kode)) $data_search = $data_search->where('kode', $kode);
         if (!empty($nama)) $data_search = $data_search->where('nama', 'LIKE', '%' . $nama . '%');
-        if (!empty($hargamin)) $data_search = $data_search->where('harga_beli', '>=', $hargamin)->where('harga_beli', '<=', $hargamax);
+        if (!empty($hargamin)) $data_search = $data_search->where('harga_beli', '>=', $hargamin);
+        if (!empty($hargamax)) $data_search = $data_search->where('harga_beli', '<=', $hargamax);
 
         $data_search = $data_search->select('kode', 'nama', 'jenis', 'harga_beli', 'laba', 'supplier')->orderBy('id')->get();
 
 
-        return json_encode([
+        return response()->json([
             'status' => 200,
             'data' => $data_search
         ]);
@@ -37,48 +40,81 @@ class MasterItemsController extends Controller
     public function formView($method, $id = 0)
     {
         if ($method == 'new') {
-            $item = [];
+            $item = new MasterItem;
         } else {
-            $item = MasterItem::find($id);
+            $item = MasterItem::with('kategori')->findOrFail($id);
         }
-        $data['item'] = $item;
-        $data['method'] = $method;
-        return view('master_items.form.index', $data);
+
+        return view('master_items.form.index', [
+            'method' => $method,
+            'item' => $item,
+            'listKategori' => KategoriItem::all()
+        ]);
     }
 
     public function singleView($kode)
     {
-        $data['data'] = MasterItem::where('kode', $kode)->first();
-        return view('master_items.single.index', $data);
+        $item = MasterItem::with('kategori')->where('kode', $kode)->firstOrFail();
+        return view('master_items.single.index', ['data' => $item]);
     }
 
     public function formSubmit(Request $request, $method, $id = 0)
     {
+        $request->validate([
+            'nama' => 'required',
+            'harga_beli' => 'required|integer',
+            'laba' => 'required|integer',
+            'supplier' => 'required',
+            'jenis' => 'required'
+        ]);
+
         if ($method == 'new') {
-            $data_item = new MasterItem;
-            $kode = MasterItem::count('id');
-            $kode = $kode + 1;
+            $item = new MasterItem;
+
+            $kode = MasterItem::count() + 1;
             $kode = str_pad($kode, 5, '0', STR_PAD_LEFT);
-            sleep(3);
+
         } else {
-            $data_item = MasterItem::find($id);
-            $kode = $data_item->kode;
+            $item = MasterItem::findOrFail($id);
+            $kode = $item->kode;
         }
 
-        $data_item->nama = $request->nama;
-        $data_item->harga_beli = $request->harga_beli;
-        $data_item->laba = $request->laba;
-        $data_item->kode = $kode;
-        $data_item->supplier = $request->supplier;
-        $data_item->jenis = $request->jenis;
-        $data_item->save();
+        $item->nama = $request->nama;
+        $item->harga_beli = $request->harga_beli;
+        $item->laba = $request->laba;
+        $item->supplier = $request->supplier;
+        $item->jenis = $request->jenis;
+        $item->kode = $kode;
+
+        if ($request->hasFile('foto')) {
+            if ($item->foto && Storage::disk('public')->exists($item->foto)) {
+                Storage::disk('public')->delete($item->foto);
+            }
+
+            $path = $request->file('foto')->store('master_items', 'public');
+            $item->foto = $path;
+        }
+
+        $item->save();
+
+        if ($request->kategori) {
+            $item->kategori()->sync($request->kategori);
+        } else {
+            $item->kategori()->sync([]);
+        }
 
         return redirect('master-items');
     }
 
     public function delete($id)
     {
-        MasterItem::find($id)->delete();
+        $item = MasterItem::findOrFail($id);
+
+        if ($item->foto && Storage::disk('public')->exists($item->foto)) {
+            Storage::disk('public')->delete($item->foto);
+        }
+
+        $item->delete();
         return redirect('master-items');
     }
 
@@ -99,17 +135,64 @@ class MasterItemsController extends Controller
         }
     }
 
+    public function exportCsv()
+    {
+        $fileName = 'master_items.csv';
+
+        $items = MasterItem::with('kategori')->get();
+
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => "attachment; filename=\"$fileName\"",
+        ];
+
+        $callback = function() use ($items) {
+            $handle = fopen('php://output', 'w');
+
+            // header kolom
+            fputcsv($handle, [
+                'No',
+                'Nama kategori (terpisah koma)',
+                'Nama item',
+                'Nama supplier',
+                'Harga',
+                'Laba',
+                'Harga jual',
+            ]);
+
+            foreach ($items as $item) {
+                $kategoriNames = $item->kategori->pluck('nama')->join(', ');
+                $hargaJual = $item->harga_beli + ($item->harga_beli * $item->laba / 100);
+
+                fputcsv($handle, [
+                    $item->id,
+                    $kategoriNames,
+                    $item->nama,
+                    $item->supplier,
+                    $item->harga_beli,
+                    $item->laba,
+                    $hargaJual,
+                ]);
+            }
+
+            fclose($handle);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+
     private function getRandomSupplier()
     {
-        $array = ['Tokopaedi','Bukulapuk','TokoBagas','E Commurz','Blublu'];
-        $random = rand(0,4);
+        $array = ['Tokopaedi','Bukulapuk','TokoBagas','E Commurz','Blublu', 'shoope'];
+        $random = rand(0,6);
         return $array[$random];
     }
 
     private function getRandomJenis()
     {
         $array = ['Obat','Alkes','Matkes','Umum','ATK'];
-        $random = rand(0,4);
+        $random = rand(0,5);
         return $array[$random];
     }
 }

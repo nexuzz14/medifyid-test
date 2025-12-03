@@ -1,4 +1,4 @@
-<form method="POST">
+<form method="POST" enctype="multipart/form-data">
     @csrf
     @if($method == 'edit')
     <div class="form-group">
@@ -6,6 +6,14 @@
         <input type="text" class="form-control" name="kode_barang" required readonly value="{{$item->kode ?? ''}}">
     </div>
     @endif
+
+    <div class="form-groupua">
+        <label>Foto</label>
+        <input type="file" class="form-control" name="foto">
+        @if(!empty($item->foto))
+            <img src="{{asset('storage/'.$item->foto)}}" width="120" class="mt-2">
+        @endif
+    </div>
 
     <div class="form-group">
         <label>Nama</label>
@@ -31,7 +39,7 @@
             <option @if($selected == 'Bukulapuk') selected @endif>Bukulapuk</option>
             <option @if($selected == 'TokoBagas') selected @endif>TokoBagas</option>
             <option @if($selected == 'E Commurz') selected @endif>E Commurz</option>
-            <optio @if($selected == 'Blublu') selected @endif>Blublu</option>
+            <option @if($selected == 'Blublu') selected @endif>Blublu</option>
         </select>
     </div>
 
@@ -43,8 +51,20 @@
             <option @if($selected == 'Obat') selected @endif>Obat</option>
             <option @if($selected == 'Alkes') selected @endif>Alkes</option>
             <option @if($selected == 'Matkes') selected @endif>Matkes</option>
-            <optio @if($selected == 'Umum') selected @endif>Umum</option>
-            <optio @if($selected == 'ATK') selected @endif>ATK</option>
+            <option @if($selected == 'Umum') selected @endif>Umum</option>
+            <option @if($selected == 'ATK') selected @endif>ATK</option>
+        </select>
+    </div>
+
+    <div class="form-group mt-2">
+        <label>Kategori Item</label>
+        <select name="kategori[]" class="form-control" multiple>
+            @foreach($listKategori as $k)
+                <option value="{{ $k->id }}"
+                    @if(!empty($item) && $item->kategori->contains($k->id)) selected @endif>
+                    {{ $k->nama }}
+                </option>
+            @endforeach
         </select>
     </div>
 
